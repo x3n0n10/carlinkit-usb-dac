@@ -95,6 +95,27 @@ so the rate service is a real (disabled, oneshot) init service started by `boot.
 7. Check: `tools/check_install.sh <adb-serial>`, `cat /proc/asound/cards` (SoC = card 0, DAC = card 8),
    `logcat -s usbdac_boot usbdac_rate`.
 
+## Using this with an AI assistant
+A coding agent with shell and ADB access on a computer in the same network as the box (for example Claude Code)
+can follow this guide step by step. It should still check that the firmware matches (or that every patch script's
+pattern and hash checks pass), make and verify the backups first, and ask before installing anything.
+
+What the person has to do by hand:
+- Turn on *Wireless debugging* in Developer options and give the agent the box's IP:port. It turns off at every
+  reboot, so turn it on again after each one.
+- Provide a microSD card or USB stick (at least 8 GB) and move it between the box and the computer when asked
+  (copying the system images over Wi-Fi is too slow).
+- Power-cycle the box when asked (software reboots are unreliable on this box).
+- Approve the install, and listen: the agent can see rates and routes, but not hear the sound.
+
+A possible first prompt:
+```
+Follow README.md in this repo to make all audio on my Carlinkit box play through a USB DAC.
+The box is reachable with adb at <ip>:<port> (Wireless debugging is on). First check the firmware
+version and that the patch scripts recognise it, then back up everything and tell me before you
+write anything to the box. Ask me one thing at a time when you need me to do something physical.
+```
+
 ## Ways back
 - **New slot doesn't boot:** the bootloader retries it and falls back to the previous slot by itself
   (standard Qualcomm A/B). A power cycle may be needed per try.
