@@ -1,0 +1,6 @@
+carlinkit-usb-dac
+Copyright 2026 x3n0n10
+
+This product includes a patch (usbhal/usbaudio-rate-follow.patch) to software developed by
+The Android Open Source Project (hardware/libhardware/modules/usbaudio and system/media/alsa_utils,
+android13-release), licensed under the Apache License, Version 2.0.

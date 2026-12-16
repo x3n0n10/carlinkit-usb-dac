@@ -10,3 +10,4 @@ usbhal/devlib/
 usbhal/out/
 usbhal/work/
 build*/
+.DS_Store

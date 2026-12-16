@@ -118,4 +118,4 @@ tools/    make_perm.py, build_payload.py, verify_payload.py, stage_device_files.
 ```
 
 ## License
-To be decided by the author (see LICENSE). The USB HAL patch modifies AOSP code (Apache-2.0).
+Apache License 2.0 (see LICENSE and NOTICE).
