@@ -1,0 +1,105 @@
+--- a/audio_hal.c
++++ b/audio_hal.c
+@@ -358,6 +358,18 @@
+     return *card >= 0 && *device >= 0;
+ }
+ 
++/* UC10 patch: output rate requested by the rate follower via "vendor.uc10.rate" (0 = off).
++ * The follower sets it and then reconnects the DAC, so Android re-opens the output at that rate. */
++static unsigned uc10_wanted_rate(const alsa_device_profile *profile)
++{
++    int rate = property_get_int32("vendor.uc10.rate", 0);
++    if (rate > 0 && profile->direction == PCM_OUT &&
++            profile_is_sample_rate_valid(profile, (unsigned)rate)) {
++        return (unsigned)rate;
++    }
++    return 0;
++}
++
+ static char *device_get_parameters(const alsa_device_profile *profile, const char * keys)
+ {
+     if (profile->card < 0 || profile->device < 0) {
+@@ -370,7 +382,14 @@
+     /* These keys are from hardware/libhardware/include/audio.h */
+     /* supported sample rates */
+     if (str_parms_has_key(query, AUDIO_PARAMETER_STREAM_SUP_SAMPLING_RATES)) {
+-        char* rates_list = profile_get_sample_rate_strs(profile);
++        unsigned wanted = uc10_wanted_rate(profile);
++        char* rates_list;
++        if (wanted != 0) {
++            rates_list = malloc(16);
++            snprintf(rates_list, 16, "%u", wanted);
++        } else {
++            rates_list = profile_get_sample_rate_strs(profile);
++        }
+         str_parms_add_str(result, AUDIO_PARAMETER_STREAM_SUP_SAMPLING_RATES,
+                           rates_list);
+         free(rates_list);
+@@ -673,14 +692,37 @@
+     return 0;
+ }
+ 
+-static int out_set_parameters(struct audio_stream *stream __unused, const char *kvpairs)
++static int out_set_parameters(struct audio_stream *stream, const char *kvpairs)
+ {
+     ALOGV("out_set_parameters() keys:%s", kvpairs);
+-
+-    // The set parameters here only matters when the routing devices are changed.
+-    // When the device version is not less than 3.0, the framework will use create
+-    // audio patch API instead of set parameters to chanage audio routing.
+-    return 0;
++    // UC10 patch: "sampling_rate=N" re-opens the DAC at N Hz, so AudioFlinger's mixer can
++    // follow the music's own rate (MixerThread::checkForNewParameter_l re-reads our rate).
++    struct stream_out *out = (struct stream_out *)stream;
++    struct str_parms *parms = str_parms_create_str(kvpairs);
++    if (parms == NULL) return 0;
++    int ret = 0;
++    char value[32];
++    if (str_parms_get_str(parms, AUDIO_PARAMETER_STREAM_SAMPLING_RATE, value, sizeof(value)) >= 0) {
++        unsigned rate = (unsigned)atoi(value);
++        stream_lock(&out->lock);
++        struct alsa_device_info *device_info = stream_get_first_alsa_device(&out->alsa_devices);
++        if (!out->standby) {
++            ret = -ENOSYS;  // INVALID_OPERATION: AudioFlinger puts us in standby and retries
++        } else if (device_info == NULL ||
++                   !profile_is_sample_rate_valid(&device_info->profile, rate)) {
++            ret = -EINVAL;
++        } else {
++            struct pcm_config config = device_info->proxy.alsa_config;
++            config.rate = rate;
++            ret = proxy_prepare(&device_info->proxy, &device_info->profile, &config);
++            if (ret == 0) out->config.rate = rate;
++            ALOGI("UC10: output rate -> %u (ret %d, now %u)", rate, ret,
++                  proxy_get_sample_rate(&device_info->proxy));
++        }
++        stream_unlock(&out->lock);
++    }
++    str_parms_destroy(parms);
++    return ret;
+ }
+ 
+ static char * out_get_parameters(const struct audio_stream *stream, const char *keys)
+@@ -896,7 +938,11 @@
+     int ret = 0;
+ 
+     /* Rate */
+-    if (config->sample_rate == 0) {
++    unsigned wanted = uc10_wanted_rate(&device_info->profile);
++    if (wanted != 0) {
++        proxy_config.rate = config->sample_rate = wanted;
++        ALOGI("UC10: opening output at wanted rate %u", wanted);
++    } else if (config->sample_rate == 0) {
+         proxy_config.rate = profile_get_default_sample_rate(&device_info->profile);
+     } else if (profile_is_sample_rate_valid(&device_info->profile, config->sample_rate)) {
+         proxy_config.rate = config->sample_rate;
+--- a/alsa_device_profile.c
++++ b/alsa_device_profile.c
+@@ -56,7 +56,7 @@
+    TODO: remove 32000, 22050, 12000, 11025?  Each sample rate check
+    requires opening the device which may cause pops. */
+ static const unsigned std_sample_rates[] =
+-    {96000, 88200, 192000, 176400, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000};
++    {192000, 176400, 96000, 88200, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000};
+ 
+ static void profile_reset(alsa_device_profile* profile)
+ {

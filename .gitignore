@@ -1,0 +1,12 @@
+# never commit firmware, extracted binaries, builds or keys
+*.img
+*.so
+*.bin
+*.pem
+*.pk8
+payload_properties.txt
+usbhal/aosp/
+usbhal/devlib/
+usbhal/out/
+usbhal/work/
+build*/
