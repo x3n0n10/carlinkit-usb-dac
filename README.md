@@ -48,7 +48,8 @@ be updated over adb without a new system update. Kill switch: `touch /data/vendo
    output corrupts it (the mixer rebuilds buffers but tracks keep writing to the old one; Android 14 reworked this).
    So the HAL opens the DAC at `vendor.usbdac.rate` (and only advertises that rate), and `ratefollow.sh` sets that
    property and re-binds the DAC's USB root hub (a real unplug/replug for Android; `authorized=0/1` is *not* noticed)
-   when the playing app's track rate differs. Cost: a ~2.5 s gap when the rate changes. Only the app with a playing
+   when the playing app's track rate differs. Cost: a 2-3 s switch when the rate changes, during which audio
+   plays through the normal output. Only the app with a playing
    media session is followed, and a rate must be stable for 3 s (the volume slider's 44.1 kHz preview sound made it
    flap). Keep Android media volume at 100% and use the DAC's own volume. In Plexamp set
    *Sample rate matching = Strict*, otherwise it resamples to the device rate itself.
@@ -127,13 +128,13 @@ write anything to the box. Ask me one thing at a time when you need me to do som
 
 ## Known limits
 - One DAC at a time is followed (the first USB-Audio card).
-- A rate change costs a ~2.5 s gap (reconnect). Notifications during hi-res music are resampled to the music's rate.
+- A rate change takes 2-3 s (reconnect); meanwhile audio plays through the normal output (car link/HDMI). Notifications during hi-res music are resampled to the music's rate.
 - One test DAC sometimes enumerated as USB full-speed (max 96 kHz) instead of high-speed (192 kHz); cause unknown.
 
 ## Tested devices
 - Box: Carlinkit SC218, firmware SC218-T6.00.05.
 - DACs: Nuvoton "AQUA" USB headphone amplifier (44.1/48/96 kHz, 16/24-bit; full test incl. rate following,
-  car link/HDMI fallback, boot priority) and HiBy UC10 (kernel acceptance was the original goal; full test pending).
+  car link/HDMI fallback, boot priority) and HiBy UC10 (tested with rate following; works).
 - Apps: Plexamp (Sample rate matching = Strict) and Apple Music (Lossless).
 Nothing in the code is specific to these DACs: any USB Audio Class device the kernel's snd-usb-audio driver
 accepts is handled the same way (the first USB-Audio sound card is followed).
