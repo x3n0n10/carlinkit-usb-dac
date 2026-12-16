@@ -1,6 +1,6 @@
 # USB DAC on the Carlinkit SC218 "AI Box"
 
-Play **all** Android audio through a USB DAC (tested: Nuvoton "AQUA"; target: HiBy UC10) on the Carlinkit
+Play **all** Android audio through any USB Audio Class DAC on the Carlinkit
 SC218 Android box, **bit-perfect at the music's own sample rate**, while the box's normal output
 (the car link and HDMI) keeps working whenever the DAC is unplugged.
 
@@ -21,21 +21,21 @@ every patch script verifies hashes/patterns and refuses to guess.
 |---|---|---|
 | Kernel | Remove the vendor allowlist that rejects unknown USB sound cards | boot image (`patches/make_boot.py`) |
 | Kernel cmdline | `snd_usb_audio.index=8,9,10,11` so a DAC never takes sound card 0 | boot image (`tools/make_perm.py`) |
-| Init hook | `on early-boot` runs `/data/vendor/uc10/boot.sh`; defines service `vendor.uc10rate` | vendor image, in place of a licence comment (`tools/make_perm.py`) |
-| AudioFlinger | Fix Carlinkit's NULL-client crash in the Track constructor | `/data/vendor/uc10/libaudioflinger.so`, bind-mounted (`patches/patch_libaudioflinger.py`) |
+| Init hook | `on early-boot` runs `/data/vendor/usbdac/boot.sh`; defines service `vendor.usbdac_rate` | vendor image, in place of a licence comment (`tools/make_perm.py`) |
+| AudioFlinger | Fix Carlinkit's NULL-client crash in the Track constructor | `/data/vendor/usbdac/libaudioflinger.so`, bind-mounted (`patches/patch_libaudioflinger.py`) |
 | Audio policy | Route USB DAC outputs through AOSP's USB HAL instead of Qualcomm's offload | bind-mounted xml (`patches/audio_policy_configuration.diff`) |
-| USB audio HAL | AOSP HAL + "open at the requested rate" (`vendor.uc10.rate`) | bind-mounted (`usbhal/`) |
+| USB audio HAL | AOSP HAL + "open at the requested rate" (`vendor.usbdac.rate`) | bind-mounted (`usbhal/`) |
 | Rate service | Reconnects the DAC at the playing app's sample rate; DAC priority at boot | `device/ratefollow.sh` |
 | Volume | Disable Android's "safe headphone volume" cap (resets to ~25% every boot, no screen to confirm) | `device/boot.sh` |
 
-Everything that changes behaviour at runtime lives in `/data/vendor/uc10` and is bind-mounted at boot, so it can
-be updated over adb without a new system update. Kill switch: `touch /data/vendor/uc10/disable` and reboot.
+Everything that changes behaviour at runtime lives in `/data/vendor/usbdac` and is bind-mounted at boot, so it can
+be updated over adb without a new system update. Kill switch: `touch /data/vendor/usbdac/disable` and reboot.
 
 ## Why each part is needed (technical)
 
 1. **Kernel refuses the DAC.** Carlinkit's `snd_card_register` only accepts cards named `sdm660-snd-card-mtp`,
    `Loopback` and `UAC1_Gadget`; anything else is logged (`[zyw-dbg]`) and dropped. `make_boot.py` NOPs the
-   reject branch (one `cbnz` at a verified offset) and marks the kernel banner `UC10-USB@patch` (`/proc/version`).
+   reject branch (one `cbnz` at a verified offset) and marks the kernel banner `usbdac@patched` (`/proc/version`).
 2. **Qualcomm USB offload is silent.** Android sends USB audio to the primary HAL's "USB offload" (ADSP AFE port).
    On this box offload is only wired to the first USB controller (the car link); the DAC port is on the second
    controller (`c200000.hsusb`), where offload fails (`xhci_sec_event_ring_setup failed -22`). Fix: remove the USB
@@ -46,7 +46,7 @@ be updated over adb without a new system update. Kill switch: `touch /data/vendo
    AudioFlinger creates itself (no client). 20-byte patch: `cbz` past that code when the client is NULL.
 4. **Bit-perfect rates.** Android 13 runs one fixed rate per mixer output, and changing the rate of an *open*
    output corrupts it (the mixer rebuilds buffers but tracks keep writing to the old one; Android 14 reworked this).
-   So the HAL opens the DAC at `vendor.uc10.rate` (and only advertises that rate), and `ratefollow.sh` sets that
+   So the HAL opens the DAC at `vendor.usbdac.rate` (and only advertises that rate), and `ratefollow.sh` sets that
    property and re-binds the DAC's USB root hub (a real unplug/replug for Android; `authorized=0/1` is *not* noticed)
    when the playing app's track rate differs. Cost: a ~2.5 s gap when the rate changes. Only the app with a playing
    media session is followed, and a rate must be stable for 3 s (the volume slider's 44.1 kHz preview sound made it
@@ -85,21 +85,21 @@ so the rate service is a real (disabled, oneshot) init service started by `boot.
    Firmware partitions (xbl, abl, modem, ...) are deliberately not included.
    Also build a **restore** package the same way from the untouched images.
 5. Runtime files: patch the library (`patches/patch_libaudioflinger.py`), apply the policy diff, build the HAL
-   (`usbhal/fetch_aosp.sh`, then `NDK=... usbhal/build.sh`; the result is byte-identical to the tested one), and
+   (`usbhal/fetch_aosp.sh`, then `NDK=... usbhal/build.sh`), and
    `tools/stage_device_files.sh <adb-serial> ...`.
 6. Install: push `payload.bin` to `/data/ota_package/`, dry check with
    `update_engine_client --verify --metadata=payload_metadata.bin`, then
    `update_engine_client --update --follow --payload=file:///data/ota_package/payload.bin --offset=0
    --size=<FILE_SIZE> --headers="$(cat payload_properties.txt)"`. On `kSuccess`, power-cycle the box
    (software reboots are unreliable on this box) and turn wireless debugging on again.
-7. Check: `tools/check_uc10.sh <adb-serial>`, `cat /proc/asound/cards` (SoC = card 0, DAC = card 8),
-   `logcat -s UC10boot UC10rate`.
+7. Check: `tools/check_install.sh <adb-serial>`, `cat /proc/asound/cards` (SoC = card 0, DAC = card 8),
+   `logcat -s usbdac_boot usbdac_rate`.
 
 ## Ways back
 - **New slot doesn't boot:** the bootloader retries it and falls back to the previous slot by itself
   (standard Qualcomm A/B). A power cycle may be needed per try.
-- **Runtime part misbehaves:** `touch /data/vendor/uc10/disable` + reboot (stock audio, patched kernel stays),
-  or delete `/data/vendor/uc10`.
+- **Runtime part misbehaves:** `touch /data/vendor/usbdac/disable` + reboot (stock audio, patched kernel stays),
+  or delete `/data/vendor/usbdac`.
 - **Everything back to stock:** install your restore package the same way. Keep it on the box's microSD.
 - After a successful boot Virtual A/B merges the update and the previous slot's dynamic partitions are consumed,
   so from then on "back" means installing the restore package.
@@ -107,14 +107,22 @@ so the rate service is a real (disabled, oneshot) init service started by `boot.
 ## Known limits
 - One DAC at a time is followed (the first USB-Audio card).
 - A rate change costs a ~2.5 s gap (reconnect). Notifications during hi-res music are resampled to the music's rate.
-- The tested AQUA sometimes enumerates as USB full-speed (max 96 kHz) instead of high-speed (192 kHz); cause unknown.
+- One test DAC sometimes enumerated as USB full-speed (max 96 kHz) instead of high-speed (192 kHz); cause unknown.
+
+## Tested devices
+- Box: Carlinkit SC218, firmware SC218-T6.00.05.
+- DACs: Nuvoton "AQUA" USB headphone amplifier (44.1/48/96 kHz, 16/24-bit; full test incl. rate following,
+  car link/HDMI fallback, boot priority) and HiBy UC10 (kernel acceptance was the original goal; full test pending).
+- Apps: Plexamp (Sample rate matching = Strict) and Apple Music (Lossless).
+Nothing in the code is specific to these DACs: any USB Audio Class device the kernel's snd-usb-audio driver
+accepts is handled the same way (the first USB-Audio sound card is followed).
 
 ## Layout
 ```
 patches/  make_boot.py, patch_libaudioflinger.py, audio_policy_configuration.diff
 usbhal/   usbaudio-rate-follow.patch (against AOSP android13-release), fetch_aosp.sh, build.sh
-device/   boot.sh, ratefollow.sh (go to /data/vendor/uc10)
-tools/    make_perm.py, build_payload.py, verify_payload.py, stage_device_files.sh, check_uc10.sh
+device/   boot.sh, ratefollow.sh (go to /data/vendor/usbdac)
+tools/    make_perm.py, build_payload.py, verify_payload.py, stage_device_files.sh, check_install.sh
 ```
 
 ## License

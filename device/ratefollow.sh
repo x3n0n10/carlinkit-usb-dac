@@ -1,10 +1,10 @@
 #!/system/bin/sh
-# UC10 rate follower: when music (usage 1) plays to the USB DAC at a rate other than the DAC's,
-# ask the patched USB HAL for that rate (vendor.uc10.rate) and reconnect the DAC, so Android
+# USB DAC rate follower: when music (usage 1) plays to the USB DAC at a rate other than the DAC's,
+# ask the patched USB HAL for that rate (vendor.usbdac.rate) and reconnect the DAC, so Android
 # re-opens the output at the music's rate. (Changing the rate of an open output is broken in
 # Android 13's mixer: tracks keep writing to the freed buffer.)
 # shortcut: polls dumpsys once a second; a native AudioPolicy hook would react instantly.
-LASTF=/data/vendor/uc10/ratefollow.last
+LASTF=/data/vendor/usbdac/ratefollow.last
 
 usb_dac_bus() {  # root hub (usbN) the first USB-Audio ALSA card hangs off
   for n in $(grep -E "^ ?[0-9]+ \[.*USB-Audio" /proc/asound/cards | awk '{print $1}'); do
@@ -22,7 +22,7 @@ rm -f $LASTF
 sleep 5
 BUS=$(usb_dac_bus)
 if [ -n "$BUS" ]; then
-  log -t UC10rate "boot: reconnect $BUS so the DAC gets priority"
+  log -t usbdac_rate "boot: reconnect $BUS so the DAC gets priority"
   echo $BUS > /sys/bus/usb/drivers/usb/unbind; sleep 2; echo $BUS > /sys/bus/usb/drivers/usb/bind
 fi
 
@@ -53,8 +53,8 @@ while true; do
     BUS=$(usb_dac_bus)
     if [ -n "$BUS" ]; then
       WAS_PLAYING=0; playing && WAS_PLAYING=1
-      setprop vendor.uc10.rate "$WANT"
-      log -t UC10rate "reconnect $BUS: $CUR -> $WANT (playing=$WAS_PLAYING)"
+      setprop vendor.usbdac.rate "$WANT"
+      log -t usbdac_rate "reconnect $BUS: $CUR -> $WANT (playing=$WAS_PLAYING)"
       # re-bind the DAC's root hub: Android sees a real unplug/replug ("authorized" alone it doesn't notice)
       # (the car link is on the other USB controller, a800000)
       echo $BUS > /sys/bus/usb/drivers/usb/unbind; sleep 2; echo $BUS > /sys/bus/usb/drivers/usb/bind

@@ -4,7 +4,7 @@
 Patches in the decompressed kernel:
   1. 0xc79cd4 `cbnz w0, #0xc79e74` -> NOP: snd_card_register no longer rejects card names
      outside the vendor allowlist (sdm660-snd-card-mtp / Loopback / UAC1_Gadget).
-  2. Build user@host in both kernel banners: "zhangzy@ubuntu" -> "UC10-USB@patch" (same length),
+  2. Build user@host in both kernel banners: "zhangzy@ubuntu" -> "usbdac@patched" (same length),
      so /proc/version shows the patched kernel. The release string 4.19.157-perf is untouched
      (module vermagic must keep matching).
 usage: make_boot.py IN_BOOT OUT_BOOT
@@ -13,7 +13,7 @@ import gzip, hashlib, struct, sys, zlib
 
 PS = 4096
 NOP_OFF = 0xc79cd4
-OLD_ID, NEW_ID = b'zhangzy@ubuntu', b'UC10-USB@patch'
+OLD_ID, NEW_ID = b'zhangzy@ubuntu', b'usbdac@patched'
 assert len(OLD_ID) == len(NEW_ID)
 
 al = lambda n: (n + PS - 1) // PS * PS

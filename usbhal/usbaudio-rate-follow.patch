@@ -4,11 +4,11 @@
      return *card >= 0 && *device >= 0;
  }
  
-+/* UC10 patch: output rate requested by the rate follower via "vendor.uc10.rate" (0 = off).
++/* USB DAC rate patch: output rate requested by the rate follower via "vendor.usbdac.rate" (0 = off).
 + * The follower sets it and then reconnects the DAC, so Android re-opens the output at that rate. */
-+static unsigned uc10_wanted_rate(const alsa_device_profile *profile)
++static unsigned wanted_rate_prop(const alsa_device_profile *profile)
 +{
-+    int rate = property_get_int32("vendor.uc10.rate", 0);
++    int rate = property_get_int32("vendor.usbdac.rate", 0);
 +    if (rate > 0 && profile->direction == PCM_OUT &&
 +            profile_is_sample_rate_valid(profile, (unsigned)rate)) {
 +        return (unsigned)rate;
@@ -24,7 +24,7 @@
      /* supported sample rates */
      if (str_parms_has_key(query, AUDIO_PARAMETER_STREAM_SUP_SAMPLING_RATES)) {
 -        char* rates_list = profile_get_sample_rate_strs(profile);
-+        unsigned wanted = uc10_wanted_rate(profile);
++        unsigned wanted = wanted_rate_prop(profile);
 +        char* rates_list;
 +        if (wanted != 0) {
 +            rates_list = malloc(16);
@@ -48,7 +48,7 @@
 -    // When the device version is not less than 3.0, the framework will use create
 -    // audio patch API instead of set parameters to chanage audio routing.
 -    return 0;
-+    // UC10 patch: "sampling_rate=N" re-opens the DAC at N Hz, so AudioFlinger's mixer can
++    // USB DAC rate patch: "sampling_rate=N" re-opens the DAC at N Hz, so AudioFlinger's mixer can
 +    // follow the music's own rate (MixerThread::checkForNewParameter_l re-reads our rate).
 +    struct stream_out *out = (struct stream_out *)stream;
 +    struct str_parms *parms = str_parms_create_str(kvpairs);
@@ -69,7 +69,7 @@
 +            config.rate = rate;
 +            ret = proxy_prepare(&device_info->proxy, &device_info->profile, &config);
 +            if (ret == 0) out->config.rate = rate;
-+            ALOGI("UC10: output rate -> %u (ret %d, now %u)", rate, ret,
++            ALOGI("usbdac: output rate -> %u (ret %d, now %u)", rate, ret,
 +                  proxy_get_sample_rate(&device_info->proxy));
 +        }
 +        stream_unlock(&out->lock);
@@ -84,10 +84,10 @@
  
      /* Rate */
 -    if (config->sample_rate == 0) {
-+    unsigned wanted = uc10_wanted_rate(&device_info->profile);
++    unsigned wanted = wanted_rate_prop(&device_info->profile);
 +    if (wanted != 0) {
 +        proxy_config.rate = config->sample_rate = wanted;
-+        ALOGI("UC10: opening output at wanted rate %u", wanted);
++        ALOGI("usbdac: opening output at wanted rate %u", wanted);
 +    } else if (config->sample_rate == 0) {
          proxy_config.rate = profile_get_default_sample_rate(&device_info->profile);
      } else if (profile_is_sample_rate_valid(&device_info->profile, config->sample_rate)) {

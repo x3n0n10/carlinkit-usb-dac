@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build the images of the permanent UC10 version from the installed ones.
+"""Build the images of the permanent USB DAC version from the installed ones.
 
   boot   : BOOT_PATCHED + kernel cmdline `snd_usb_audio.index=8,9,10,11`, so USB sound cards
            never take card 0 (Carlinkit's car link/HDMI forwarder expects the built-in chip there).
   vendor : VENDOR with the licence comment at the top of /vendor/etc/init/ipacm.rc overwritten
-           in place (same length) by an init hook that runs /data/vendor/uc10/boot.sh at early-boot.
+           in place (same length) by an init hook that runs /data/vendor/usbdac/boot.sh at early-boot.
            dm-verity hash tree regenerated (checked first: rebuilding the untouched image gives the
            original root digest).
   vbmeta : VBMETA with the new vendor root digest and boot digest. Not re-signed: the
@@ -22,8 +22,8 @@ os.makedirs(out, exist_ok=True)
 CMDLINE_ADD = b' snd_usb_audio.index=8,9,10,11'
 # boot.sh binds the files (init waits for it); the rate service is a real service because init kills
 # everything an exec'd script leaves behind (vendor API >= 30)
-HOOK = (b'on early-boot\n    exec u:r:init:s0 root root -- /system/bin/sh /data/vendor/uc10/boot.sh\n'
-        b'service vendor.uc10rate /system/bin/sh /data/vendor/uc10/ratefollow.sh\n'
+HOOK = (b'on early-boot\n    exec u:r:init:s0 root root -- /system/bin/sh /data/vendor/usbdac/boot.sh\n'
+        b'service vendor.usbdac_rate /system/bin/sh /data/vendor/usbdac/ratefollow.sh\n'
         b'    disabled\n    oneshot\n    seclabel u:r:init:s0\n')
 RC_ORIG = open(RC_IN, 'rb').read()   # pulled from the box: /vendor/etc/init/ipacm.rc
 
